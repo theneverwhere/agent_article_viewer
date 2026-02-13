@@ -1,0 +1,68 @@
+services:
+  fetcher-service:
+    build:
+      context: ./fetcher-service
+    container_name: fetcher-service
+    ports:
+      - "8001:8001"
+    environment:
+      - PYTHONUNBUFFERED=1
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=5).read()",
+        ]
+      interval: 20s
+      timeout: 10s
+      retries: 3
+
+  analyzer-service:
+    build:
+      context: ./analyzer-service
+    container_name: analyzer-service
+    ports:
+      - "8002:8002"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://openrouter.ai/api/v1}
+      - LLM_MODEL=${LLM_MODEL:-nvidia/nemotron-nano-9b-v2:free}
+      - LLM_USE_MOCK=${LLM_USE_MOCK:-false}
+      - LLM_TIMEOUT_SECONDS=${LLM_TIMEOUT_SECONDS:-60}
+      - ANALYSIS_CACHE_TTL_SECONDS=${ANALYSIS_CACHE_TTL_SECONDS:-3600}
+      - ANALYSIS_CACHE_MAX_ITEMS=${ANALYSIS_CACHE_MAX_ITEMS:-1000}
+      - OPENROUTER_HTTP_REFERER=${OPENROUTER_HTTP_REFERER:-}
+      - OPENROUTER_APP_NAME=${OPENROUTER_APP_NAME:-}
+    depends_on:
+      fetcher-service:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=5).read()",
+        ]
+      interval: 20s
+      timeout: 10s
+      retries: 3
+
+  streamlit-ui:
+    build:
+      context: ./streamlit-app
+    container_name: streamlit-ui
+    ports:
+      - "8501:8501"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - FETCHER_URL=http://fetcher-service:8001
+      - ANALYZER_URL=http://analyzer-service:8002
+    depends_on:
+      fetcher-service:
+        condition: service_healthy
+      analyzer-service:
+        condition: service_healthy

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r fetcher-service/requirements.txt
+          pip install -r analyzer-service/requirements.txt
+          pip install -r streamlit-app/requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: static compile check
+        run: |
+          python -m py_compile fetcher-service/app.py
+          python -m py_compile analyzer-service/app.py
+          python -m py_compile streamlit-app/app.py
+          python -m py_compile scripts/example_pipeline.py
+
+      - name: run tests
+        run: python -m pytest -q
